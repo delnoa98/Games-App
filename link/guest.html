@@ -16,7 +16,7 @@ function join(){say('Joining…','Looking for the other phone.');close();
   if(m.t==='full')say('Already full','Two phones are already playing with this code.','Try again',join);
   if(m.t==='offer')answer(m.sdp);
   if(m.t==='ice'&&m.c){if(pc&&pc.remoteDescription)pc.addIceCandidate(m.c).catch(function(){});else wait.push(m.c)}};
- s.onclose=function(e){if(ws===s){ws=null;if(e.reason==='replaced')return;if(!ch&&st.st==='wait'&&tries++<4)setTimeout(join,1000)}}}
+ s.onclose=function(e){if(ws===s){ws=null;if(e.reason==='replaced')return;if(!ch&&st.st==='wait'&&$('t').textContent==='Joining…'){if(tries++<4)setTimeout(join,1000);else{tries=0;say('Can’t connect','Check this phone’s internet, then try again.','Try again',join)}}}}}
 function close(){var p=pc,s=ws;pc=null;ws=null;ch=null;if(p)p.close();if(s)s.close()}
 function answer(sdp){if(pc)pc.close();var p=pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
  p.ontrack=function(e){v.srcObject=e.streams[0]||new MediaStream([e.track]);if('playoutDelayHint'in e.receiver)e.receiver.playoutDelayHint=0;if('jitterBufferTarget'in e.receiver)e.receiver.jitterBufferTarget=0;v.play().catch(function(){})};
