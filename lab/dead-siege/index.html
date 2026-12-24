@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>/* A controller connecting cuts iPhone sound, and nothing brings it back without a touch. Newer app versions do this themselves. */
+(function(){var R=window.AudioContext||window.webkitAudioContext;if(window.__sound||!R)return;var all=[],P=R.prototype,go=P.resume,stop=P.suspend;
+try{navigator.audioSession.type='playback'}catch(e){}
+function wake(c){if(c.__off||c.state==='running'||c.state==='closed'||document.hidden)return;try{var p=go.call(c);if(p&&p.catch)p.catch(function(){})}catch(e){}}
+function C(o){var c=o===undefined?new R():new R(o);all.push(c);c.resume=function(){c.__off=false;return go.call(c)};c.suspend=function(){c.__off=true;return stop.call(c)};return c}
+C.prototype=P;window.AudioContext=C;if(window.webkitAudioContext)window.webkitAudioContext=C;
+function restart(){all.forEach(function(c){if(!c.__off&&c.state==='running'){try{stop.call(c).then(function(){wake(c)},function(){})}catch(e){}}else wake(c)})}
+window.addEventListener('gamepadconnected',function(){setTimeout(restart,400);setTimeout(restart,2000)});
+window.addEventListener('gamepaddisconnected',function(){setTimeout(restart,400)});
+setInterval(function(){all.forEach(wake)},800)})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
