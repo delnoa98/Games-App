@@ -6,7 +6,7 @@ import Foundation
 final class ArcadeStore {
   static let shared = ArcadeStore()
   static let site = "https://games.delnoa98.workers.dev/"
-  static let hosts = ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"]
+  static let hosts = ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "games-lab.delnoa98.workers.dev"]
   // Google Fonts picks the font format from the browser it thinks is asking.
   static let agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 

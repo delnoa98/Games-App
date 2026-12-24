@@ -47,4 +47,4 @@ export async function testPages(): Promise<Record<string, string>> {
   try { await Arcade.download(LIST, true, null); } catch { /* no signal: use the last list */ }
   try { return JSON.parse((await Arcade.readText(LIST)) ?? '{}') as Record<string, string>; } catch { return {}; }
 }
-const LIST = 'preview/pocket-pitcher/lab/tests.json';
+const LIST = '_ext/games-lab.delnoa98.workers.dev/tests.json';

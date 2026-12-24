@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ArcadeView, type SaveEvent } from '../modules/arcade';
 import CONTROLS from './controls.json';
+import { FOLD } from './fold';
 import type { Game } from './games';
 import { HOST_SCRIPT } from './hostScript';
 import { PAD_SCRIPT, PAD_START } from './padScript';
@@ -20,7 +21,7 @@ export function Player({ game, onExit, onSaves }: { game: Game; onExit: (crashed
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <StatusBar hidden />
-      <ArcadeView style={{ flex: 1 }} path={game.path} patches={game.patches ?? []} controls={controls}
+      <ArcadeView style={{ flex: 1 }} path={game.path} patches={game.patches ?? []} controls={FOLD[folder(game)] ?? []}
         startScript={controls.length ? PAD_START : ''} script={game.id === 'duo' ? HOST_SCRIPT : controls.length ? PAD_SCRIPT : ''}
         onSaves={(e) => onSaves(e.nativeEvent)} onPad={(e) => setHelp(e.nativeEvent.connected)} onExit={(e) => onExit(!!e.nativeEvent.crashed)} />
       {help && (

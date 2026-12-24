@@ -215,8 +215,8 @@
       hit = open.filter(function (o) { if (!o.el || !cur.el) return false; var b = box(o); return o.el.tagName === cur.el.tagName && o.el.className.split(' ')[0] === cur.el.className.split(' ')[0] && Math.hypot(b.x - curBox.x, b.y - curBox.y) < 30; })[0];
       if (hit) return hit;
     }
-    for (k = 0; k < (G.first || []).length; k++) { hit = open.filter(function (o) { return o.el && o.el.matches(G.first[k]); })[0]; if (hit) return hit; }
-    return open.filter(function (o) { return !o.el || !BACKISH.test(label(o.el)); })[0] || open[0] || null;
+    for (k = 0; k < (G.first || []).length; k++) { hit = list.filter(function (o) { return o.el && o.el.matches(G.first[k]); })[0]; if (hit) return hit; }
+    return open.filter(function (o) { return !o.el || !BACKISH.test(label(o.el)); })[0] || open[0] || list[0] || null;
   }
   function focus(it) {
     cur = it; curBox = it ? box(it) : null;
@@ -263,11 +263,16 @@
       el.value = Math.min(hi, Math.max(lo, +el.value + dx * by)); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return;
     }
     if (el && el.tagName === 'SELECT' && dx) { el.selectedIndex = Math.min(el.options.length - 1, Math.max(0, el.selectedIndex + dx)); el.dispatchEvent(new Event('change', { bubbles: true })); return; }
-    var list = items(), from = box(cur), ax = dx ? 'x' : 'y', sc = el && scroller(el.parentElement, ax);
+    var to = ahead(items(), cur, dx, dy);
+    if (to) focus(to);
+    else if (dy) scrollPage(dy * 90);
+  }
+  function ahead(list, me, dx, dy) {
+    var from = box(me), up = me.el && me.el.parentElement, sc = up && (scroller(up, dx ? 'x' : 'y') || scroller(up, dx ? 'y' : 'x'));
     var best = function (l) {
       var win = null, low = 1e9;
       l.forEach(function (o) {
-        if (same(o, cur)) return;
+        if (same(o, me)) return;
         var b = box(o), along = dx ? (b.x - from.x) * dx : (b.y - from.y) * dy; if (along < 4) return;
         var gap = Math.max(0, dx ? (dx > 0 ? b.l - from.r : from.l - b.r) : (dy > 0 ? b.t - from.b : from.t - b.b));
         var overlap = dx ? Math.min(from.b, b.b) - Math.max(from.t, b.t) : Math.min(from.r, b.r) - Math.max(from.l, b.l);
@@ -280,9 +285,7 @@
       return win;
     };
     var to = sc && best(list.filter(function (o) { return o.el && sc.contains(o.el); }));
-    if (!to) to = best(list.filter(function (o) { return !o.el || o.at === 1; }));
-    if (to) focus(to);
-    else if (dy) scrollPage(dy * 90);
+    return to || best(list.filter(function (o) { return !o.el || o.at === 1; }));
   }
   function scrollPage(d) {
     var s = cur && cur.el && scroller(cur.el, 'y');
@@ -450,12 +453,13 @@
         else if (b === A || b === B) tap(this.duo() ? 'KeyS' : 'KeyJ');
         else if (b === Y || b === SELECT) tap('KeyV'); else if (b === START) tap('Escape');
       },
+      edgeFrame: true,
       frame: function () { var g = this; flicks(function (d) { g.go(d, 0); }, function (d) { g.go(0, d); }); }
     },
 
     'gridiron-mobile': {
       extra: '[data-act]', roots: ['#modal', '#aud', '#call'], tabs: '#call [data-tab], #ui .tabs button',
-      first: ['#modal .cta', '#aud button', '#call .pc', '#ui .cta'],
+      first: ['#modal .cta', '#aud button', '#call .pc', '#ui .cta', '#ui .tchip', '#ui .tile.big'],
       back: ['#modal [data-x=resume]', '#aud [data-a=cancel]', '#ui .back'], resume: ['#modal [data-x=resume]'],
       menuStart: function () { var r = firstShown(this.resume), s = this.gs(); if (r) press(r); else if (s && s.state === 'call') tap('Escape'); else return; used(START); check(true); },
       ready: function () { return !!(window.GM && GM._debug); },
@@ -473,7 +477,7 @@
         if (on && !$('__padCss')) {
           var s = document.createElement('style'), t = 'position:absolute;top:-11px;right:-11px;left:auto;bottom:auto;margin:0;border:2px solid #0a84ff;border-radius:11px;min-width:18px;height:18px;padding:0 3px;background:#fff;color:#111;font:700 13px/18px system-ui,sans-serif;text-align:center;pointer-events:none';
           s.id = '__padCss';
-          s.textContent = '.__padon #snap,.__padon #audible,.__padon #preSwitch{position:relative}' + [['.ricon[data-role=WR1]', 'A'], ['.ricon[data-role=WR2]', 'B'], ['.ricon[data-role=WR3]', 'X'], ['.ricon[data-role=TE]', 'Y'], ['.ricon[data-role=RB]', 'RB'], ['#snap', 'A'], ['#audible', 'Y'], ['#preSwitch', 'B']].map(function (a) { return '.__padon ' + a[0] + '::before{content:"' + a[1] + '";' + t + '}'; }).join('');
+          s.textContent = '.__padon #snap,.__padon #audible,.__padon #preSwitch{position:relative}' + [['.ricon[data-role=WR1]', 'A'], ['.ricon[data-role=WR2]', 'B'], ['.ricon[data-role=WR3]', 'X'], ['.ricon[data-role=TE]', 'Y'], ['.ricon[data-role=RB]', 'RB'], ['#snap', 'A'], ['#audible', 'Y'], ['#preSwitch', 'B']].map(function (a) { return '.__padon ' + a[0] + '::before{content:"' + a[1] + '";' + t + '}'; }).join('') + '.__padon #snap::before{top:4px;right:12px}';
           document.head.appendChild(s);
         }
         h.classList.toggle('__padon', on);
@@ -604,16 +608,16 @@
     var menu = state(), wasShown = padShown();
     if (edges.length || Math.max(Math.abs(pad.axes[0]), Math.abs(pad.axes[1]), Math.abs(pad.axes[2]), Math.abs(pad.axes[3])) > 0.5) padMode = true;
     if (G.badges) G.badges(padMode);
-    if (!menu) { if (G.keys) holdKeys(G.keys()); if (G.edgeFrame && edges.length) G.frame(0); }
+    if (!menu) { if (G.keys) holdKeys(G.keys()); if (G.edgeFrame) G.frame(0); }
     for (k = 0; k < edges.length; k++) {
       if (inMenu !== menu) break;
       if (menu) {
         if (edges[k] >= UP && edges[k] <= RIGHT) continue;
         if (!wasShown && edges[k] !== START) { check(true); continue; } // the first press only shows where you are
-        if (now() - menuAt < 300) continue;                                               // still mashing from the round
+        if (now() - menuAt < 300 && edges[k] !== START) continue;                                               // still mashing from the round
         menuButton(edges[k]);
-      } else if (G.press) G.press(edges[k]);
-      state();
+        state();
+      } else { if (G.press) G.press(edges[k]); if (state()) menuAt = -1e9; } // a menu they just asked for
     }
     if (inMenu) menuFrame(0, menu && !wasShown);
     start();
@@ -633,5 +637,7 @@
 
   pad.on(function () { try { update(); } catch (e) { console.error('pad', e); } });
   window.__padGame = { name: m[1], info: function () { return { menu: inMenu, ring: padShown() && inMenu, on: cur && (cur.el ? cur.el.id || label(cur.el).replace(/\s+/g, ' ').slice(0, 40) : cur.key), held: Object.keys(keysDown).concat(Object.keys(fingers), G.look ? ['look'] : []) }; } };
+  // For tests: every choice on screen and where each direction leads from it.
+  window.__padGame.map = function () { var l = items(); return l.map(function (o) { return { n: o.el ? o.el.id || label(o.el).replace(/\s+/g, ' ').slice(0, 40) : o.key, on: same(o, cur), at: o.at, to: [[0, -1], [0, 1], [-1, 0], [1, 0]].map(function (d) { var t = ahead(l, o, d[0], d[1]); return t ? l.indexOf(t) : -1; }) }; }); };
   if (pad.connected) update();
 })();
