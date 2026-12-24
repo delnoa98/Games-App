@@ -15,9 +15,11 @@
     on: function (f) { subs.push(f); },
     latch: function (i) { if (raw.buttons[i] > 0) { latched[i] = true; build(); } },
     mask: function (i, v) { v = !!v; if (!!masked[i] !== v) { masked[i] = v; build(); } },
-    quiet: function () {
+    // Lets go of everything. `soft` is for a page that only lost focus: the next update brings back the sticks and the
+    // two triggers (aim, gas) if they are still held; every other button must be pressed again.
+    quiet: function (soft) {
       if (!raw.on) return;
-      for (var i = 0; i < N; i++) if (raw.buttons[i] > 0) latched[i] = true;
+      for (var i = 0; i < N; i++) if (raw.buttons[i] > 0 && !(soft === true && (i === 6 || i === 7))) latched[i] = true;
       quiet = true; build(); tell();
     }
   };
@@ -60,7 +62,7 @@
   function get() { return used || !native ? list.slice() : native(); }
   try { Object.defineProperty(Navigator.prototype, 'getGamepads', { value: get, configurable: true, writable: true }); } catch (e) {}
   if (navigator.getGamepads !== get) { try { Object.defineProperty(navigator, 'getGamepads', { value: get, configurable: true }); } catch (e) {} }
-  addEventListener('blur', function (e) { if (e.target === window) pad.quiet(); });
+  addEventListener('blur', function (e) { if (e.target === window) pad.quiet(true); });
   addEventListener('pagehide', pad.quiet);
   document.addEventListener('visibilitychange', function () { if (document.hidden) pad.quiet(); });
   Object.defineProperty(window, '__pad', { value: pad });

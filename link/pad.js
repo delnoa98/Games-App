@@ -15,9 +15,11 @@
     on: function (f) { subs.push(f); },
     latch: function (i) { if (raw.buttons[i] > 0) { latched[i] = true; build(); } },
     mask: function (i, v) { v = !!v; if (!!masked[i] !== v) { masked[i] = v; build(); } },
-    quiet: function () {
+    // Lets go of everything. `soft` is for a page that only lost focus: the next update brings back the sticks and the
+    // two triggers (aim, gas) if they are still held; every other button must be pressed again.
+    quiet: function (soft) {
       if (!raw.on) return;
-      for (var i = 0; i < N; i++) if (raw.buttons[i] > 0) latched[i] = true;
+      for (var i = 0; i < N; i++) if (raw.buttons[i] > 0 && !(soft === true && (i === 6 || i === 7))) latched[i] = true;
       quiet = true; build(); tell();
     }
   };
@@ -60,7 +62,7 @@
   function get() { return used || !native ? list.slice() : native(); }
   try { Object.defineProperty(Navigator.prototype, 'getGamepads', { value: get, configurable: true, writable: true }); } catch (e) {}
   if (navigator.getGamepads !== get) { try { Object.defineProperty(navigator, 'getGamepads', { value: get, configurable: true }); } catch (e) {} }
-  addEventListener('blur', function (e) { if (e.target === window) pad.quiet(); });
+  addEventListener('blur', function (e) { if (e.target === window) pad.quiet(true); });
   addEventListener('pagehide', pad.quiet);
   document.addEventListener('visibilitychange', function () { if (document.hidden) pad.quiet(); });
   Object.defineProperty(window, '__pad', { value: pad });
@@ -433,7 +435,12 @@
       spinIf: function () { return !vis('#sheetWrap') && !vis('#res'); },
       tabs: function (d) { if (vis('#sheetWrap')) { var l = [].slice.call(document.querySelectorAll('#sheetList .chip')).filter(shown), on = l.findIndex(function (e) { return e.classList.contains('on'); }); if (l.length && on >= 0) { press(l[(on + d + l.length) % l.length]); check(true); } } else if (vis('#cPrev')) press($(d > 0 ? 'cNext' : 'cPrev')); },
       keys: function () { return { Space: held[A] || held[RT] }; },
-      press: function (b) { if (b === X || b === B || b === LB || b === RB) tap('KeyN'); else if ((b === Y || b === SELECT) && vis('#camBtn')) press($('camBtn')); }
+      press: function (b, all) {
+        // Shifting with one of the two while the other is still held: they share a key, so send the game's second one.
+        var o = b === A ? RT : b === RT ? A : -1;
+        if (o >= 0 && held[o] && all.indexOf(o) < 0 && __mq.R && __mq.R.phase === 'run') return tap('ArrowUp');
+        if (b === X || b === B || b === LB || b === RB) tap('KeyN'); else if ((b === Y || b === SELECT) && vis('#camBtn')) press($('camBtn'));
+      }
     },
 
     'light-bikes': {
@@ -617,7 +624,7 @@
         if (now() - menuAt < 300 && edges[k] !== START) continue;                                               // still mashing from the round
         menuButton(edges[k]);
         state();
-      } else { if (G.press) G.press(edges[k]); if (state()) menuAt = -1e9; } // a menu they just asked for
+      } else { if (G.press) G.press(edges[k], edges); if (state()) menuAt = -1e9; } // a menu they just asked for
     }
     if (inMenu) menuFrame(0, menu && !wasShown);
     start();

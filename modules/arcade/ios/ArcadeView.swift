@@ -81,7 +81,7 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
         foldPad = nil
         pad.releaseAll()
         pad.removeFromSuperview()
-        sendPad(nil)
+        if !pads.connected { sendPad(nil) }
       }
       return
     }
