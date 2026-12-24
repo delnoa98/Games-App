@@ -169,7 +169,7 @@ export default function App() {
                     </Pressable>
                     <View style={[s.label, { borderColor: g.color }]}>
                       <Text style={s.name} numberOfLines={1}>{g.name}</Text>
-                      <Text style={s.tag} numberOfLines={1}>{tests[g.id] ? 'Test version' : ready[g.id] ? g.tag : g.locked && !Arcade.unlocked() ? 'Locked' : 'Tap to download'}</Text>
+                      <Text style={s.tag} numberOfLines={1}>{tests[g.id]?.startsWith('_ext/') ? 'Test version' : ready[g.id] ? g.tag : g.locked && !Arcade.unlocked() ? 'Locked' : 'Tap to download'}</Text>
                     </View>
                   </ImageBackground>
                 </Pressable>
