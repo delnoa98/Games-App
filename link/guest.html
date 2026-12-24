@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="robots" content="noindex"><title>Join Duo Arcade</title><style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#07060f;color:#fff;font:600 16px/1.45 system-ui}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;touch-action:none}video{display:block;transform:rotate(180deg);pointer-events:none;object-fit:fill}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(7,6,15,.92)}#ov.off{display:none}#ov>div{max-width:340px;width:100%}h1{font:900 30px system-ui;margin:0 0 8px;color:#ff2bd6}p{color:#c9c5ec;margin:8px 0;white-space:pre-line}
+input{width:100%;font:900 34px system-ui;letter-spacing:8px;text-align:center;text-transform:uppercase;padding:12px;border-radius:14px;border:2px solid #6d6896;background:#14122a;color:#fff;-webkit-user-select:text;user-select:text}button{width:100%;margin-top:14px;padding:15px;border:0;border-radius:14px;background:#ff2bd6;color:#07060f;font:800 18px system-ui}[hidden]{display:none!important}
+</style></head><body><div id="stage"><video id="v" autoplay playsinline muted></video></div><div id="ov"><div><h1 id="t">Duo Arcade</h1><p id="p"></p><input id="c" maxlength="5" autocomplete="off" autocapitalize="characters" aria-label="Game code" hidden><button id="b" hidden></button></div></div><script>
+var $=function(i){return document.getElementById(i)},v=$('v'),ws,pc,ch,st={st:'wait'},aspect=0.46,code=(location.pathname.slice(1).toUpperCase().match(/^[A-Z]{5}$/)||[''])[0],tries=0,wait=[];
+function say(t,p,b,f){$('t').textContent=t;$('p').textContent=p||'';$('c').hidden=true;$('b').hidden=!b;$('b').textContent=b||'';$('b').onclick=f||null;$('ov').classList.remove('off')}
+function ask(){say('Duo Arcade','Type the code from the other phone.','Join',function(){var c=$('c').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==5)return;code=c;history.replaceState(null,'','/'+c);join()});$('c').hidden=false}
+function fit(){var W=innerWidth,H=innerHeight,w=Math.min(W,H*aspect);v.style.width=w+'px';v.style.height=w/aspect+'px'}
+function send(m){if(ws&&ws.readyState===1)ws.send(JSON.stringify(m))}
+function join(){say('Joining…','Looking for the other phone.');close();
+ var s=ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws?role=guest&room='+code);
+ s.onmessage=function(e){var m=JSON.parse(e.data);
+  if(m.t==='nohost')say('Not found','That code isn’t open right now. Check it on the other phone.','Try again',ask);
+  if(m.t==='full')say('Already full','Two phones are already playing with this code.','Try again',join);
+  if(m.t==='offer')answer(m.sdp);
+  if(m.t==='ice'&&m.c){if(pc&&pc.remoteDescription)pc.addIceCandidate(m.c).catch(function(){});else wait.push(m.c)}};
+ s.onclose=function(e){if(ws===s){ws=null;if(e.reason==='replaced')return;if(!ch&&st.st==='wait'&&tries++<4)setTimeout(join,1000)}}}
+function close(){var p=pc,s=ws;pc=null;ws=null;ch=null;if(p)p.close();if(s)s.close()}
+function answer(sdp){if(pc)pc.close();var p=pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]});
+ p.ontrack=function(e){v.srcObject=e.streams[0]||new MediaStream([e.track]);if('playoutDelayHint'in e.receiver)e.receiver.playoutDelayHint=0;if('jitterBufferTarget'in e.receiver)e.receiver.jitterBufferTarget=0;v.play().catch(function(){})};
+ p.onicecandidate=function(e){if(e.candidate)send({t:'ice',c:e.candidate.toJSON()})};
+ p.onconnectionstatechange=function(){if(pc===p&&p.connectionState==='failed')gone()};
+ p.ondatachannel=function(e){ch=e.channel;ch.onmessage=function(x){st=JSON.parse(x.data);show()};ch.onclose=function(){if(pc===p)gone()}};
+ p.setRemoteDescription({type:'offer',sdp:sdp}).then(function(){wait.splice(0).forEach(function(c){p.addIceCandidate(c).catch(function(){})});return p.createAnswer()}).then(function(a){return p.setLocalDescription(a)}).then(function(){send({t:'answer',sdp:p.localDescription.sdp})})}
+function gone(){st={st:'wait'};say('Disconnected','If this keeps happening, put both phones on the same Wi-Fi or one phone’s hotspot.','Rejoin',join)}
+function show(){if(st.a>0){aspect=st.a;fit()}
+ if(st.st==='menu')say('Connected!',st.host+' is picking a game.\nYou’re the pink player.');
+ else if(st.st==='paused')say('Paused',st.g);
+ else if(st.st==='result')say(st.big||'Game over',(st.sub?st.sub+'\n':'')+'All-time wins: you '+st.w[0]+', '+st.host+' '+st.w[1],'Rematch',function(){if(ch)ch.send('{"t":"again"}')});
+ else{$('ov').classList.add('off');v.play().catch(function(){})}}
+/* The picture is turned half way round for this player, so touches are turned back the same way. */
+function touch(kind,e){if($('ov').contains(e.target))return;e.preventDefault();if(!ch||ch.readyState!=='open')return;var r=v.getBoundingClientRect();
+ for(var i=0;i<e.changedTouches.length;i++){var t=e.changedTouches[i];ch.send(JSON.stringify({t:kind,i:t.identifier,x:+(1-(t.clientX-r.left)/r.width).toFixed(4),y:+(1-(t.clientY-r.top)/r.height).toFixed(4)}))}}
+var o={passive:false};document.addEventListener('touchstart',function(e){touch('down',e)},o);document.addEventListener('touchmove',function(e){touch('move',e)},o);document.addEventListener('touchend',function(e){touch('up',e)},o);document.addEventListener('touchcancel',function(e){touch('up',e)},o);document.addEventListener('gesturestart',function(e){e.preventDefault()});
+addEventListener('resize',fit);addEventListener('pagehide',close);addEventListener('pageshow',function(e){if(e.persisted&&code)join()});$('c').addEventListener('keydown',function(e){if(e.key==='Enter')$('b').click()});
+if(navigator.wakeLock)document.addEventListener('touchend',function(){navigator.wakeLock.request('screen').catch(function(){})},{once:true});
+fit();code?join():ask();
+</script></body></html>

@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Games",
+    "slug": "games-app",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "scheme": "games-app",
+    "ios": {
+      "bundleIdentifier": "com.kaisailabs.games",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Plays Duo Arcade with a phone on the same Wi-Fi."
+      }
+    },
+    "plugins": [
+      "./plugins/no-push.js",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "26.0"
+          }
+        }
+      ]
+    ]
+  }
+}

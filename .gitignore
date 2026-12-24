@@ -1,0 +1,11 @@
+*.ipa
+.env*
+.expo/
+android/
+build/
+dist/
+ios/
+link/dist/
+node_modules/
+worker/.wrangler/
+worker/node_modules/
