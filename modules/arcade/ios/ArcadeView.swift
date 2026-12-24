@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 import WebKit
 
@@ -23,6 +24,7 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
   private var foldPad: FoldPad?
   private var foldProbe: FoldProbe?
   private var fold: CGRect?
+  private var soundWatchers: [NSObjectProtocol] = []
 
   func start() {
     guard web == nil, !path.isEmpty else { return }
@@ -50,10 +52,13 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
     addSubview(view)
     web = view
     if let url = URL(string: "arcade://games/" + path) { view.load(URLRequest(url: url)) }
+    watchSound()
     guard !controls.isEmpty else { return }
     pads.onChange = { [weak self] state in self?.sendPad(state) }
     pads.onConnect = { [weak self] on in
       self?.onPad(["connected": on])
+      // iOS cuts a game's sound when a controller connects or leaves, sometimes a moment later, so restart it twice.
+      for delay in [0.4, 2.0] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.wakeSound(restart: true) } }
       self?.setNeedsLayout()
     }
     pads.start()
@@ -92,15 +97,33 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
     pad.frame = CGRect(x: 0, y: fold.maxY, width: bounds.width, height: bounds.height - fold.maxY)
   }
 
+  /// Games only turn their sound back on when the screen is touched, which may never happen with a controller.
+  private func watchSound() {
+    // The app's own share of the sound (vibration) must never push the game's sound aside.
+    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    let center = NotificationCenter.default
+    for name in [AVAudioSession.interruptionNotification, AVAudioSession.routeChangeNotification, UIApplication.didBecomeActiveNotification] {
+      soundWatchers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.wakeSound(restart: false) }
+      })
+    }
+  }
+
+  private func wakeSound(restart: Bool) {
+    web?.evaluateJavaScript("window.__sound&&__sound(\(restart));0", completionHandler: nil)
+  }
+
   private func sendPad(_ state: PadState?) {
     var body: [String: Any] = ["connected": false]
     if let state { body = ["connected": true, "axes": state.axes.map(Double.init), "buttons": state.buttons.map(Double.init)] }
-    web?.callAsyncJavaScript("window.__padState&&__padState(s)", arguments: ["s": body], in: nil, in: .page)
+    web?.callAsyncJavaScript("window.__sound&&__sound(false);window.__padState&&__padState(s)", arguments: ["s": body], in: nil, in: .page)
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
+      soundWatchers.forEach(NotificationCenter.default.removeObserver)
+      soundWatchers.removeAll()
       pads.stop()
       foldProbe?.detach()
       sockets.values.forEach { $0.cancel(with: .goingAway, reason: nil) }
@@ -312,6 +335,20 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
       P.clear=function(){if(this===LS)for(var i=0;i<LS.length;i++){gone[LS.key(i)]=1}cl.call(this);if(this===LS){set={};later()}};
       document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',flush);
       var all={};for(var i=0;i<LS.length;i++){var k=LS.key(i);all[k]=LS.getItem(k)}post({t:'saves',all:true,set:all,gone:[]});
+    })();
+    (function(){
+      var Real=window.AudioContext||window.webkitAudioContext,all=[],at=0;if(!Real)return;
+      try{navigator.audioSession.type='playback'}catch(e){}
+      var P=Real.prototype,go=P.resume,stop=P.suspend;
+      function wake(c){if(c.__off||c.state==='running'||c.state==='closed'||document.hidden)return;try{var p=go.call(c);if(p&&p.catch)p.catch(function(){})}catch(e){}}
+      function Ctx(o){var c=o===undefined?new Real():new Real(o);all.push(c);
+        c.resume=function(){c.__off=false;return go.call(c)};c.suspend=function(){c.__off=true;return stop.call(c)};
+        c.addEventListener('statechange',function(){if(c.state!=='running')[250,1000,3000].forEach(function(t){setTimeout(function(){wake(c)},t)})});
+        return c}
+      Ctx.prototype=P;window.AudioContext=Ctx;if(window.webkitAudioContext)window.webkitAudioContext=Ctx;
+      window.__sound=function(restart){var n=Date.now();if(!restart&&n-at<700)return;at=n;
+        all.forEach(function(c){if(restart&&!c.__off&&c.state==='running'){try{stop.call(c).then(function(){wake(c)},function(){})}catch(e){}}else wake(c)})};
+      document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(function(){all.forEach(wake)},300)});
     })();
     window.__hap=function(n){post({t:'hap',n:n})};
     Navigator.prototype.vibrate=function(p){post({t:'vibrate',p:(Array.isArray(p)?p:[p]).slice(0,40).map(Number)});return true};
