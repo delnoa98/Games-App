@@ -69,10 +69,10 @@ final class ArcadeStore {
   }
 
   /// Returns true when the copy on the phone is new or changed.
-  func download(_ path: String, refresh: Bool) async throws -> Bool {
+  func download(_ path: String, refresh: Bool, from source: String? = nil) async throws -> Bool {
     if !refresh && has(path) { return false }
     if path.hasPrefix("midnight-quarter/") && !unlocked { throw Failure(message: "locked") }
-    guard let url = remote(path), let target = file(path) else { throw Failure(message: "Bad address") }
+    guard let url = remote(source ?? path), let target = file(path) else { throw Failure(message: "Bad address") }
     var request = URLRequest(url: url)
     request.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
     let (data, response) = try await session.data(for: request)

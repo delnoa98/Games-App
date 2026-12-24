@@ -34,7 +34,7 @@ export const GAMES: Game[] = [
       ['/gridiron-mobile/', 'groan() { this', 'groan() { window.__hap&&__hap("hurt"); this'],
       ['/gridiron-mobile/', 'whistle() { if', 'whistle() { window.__hap&&__hap("tick"); if'],
     ] },
-  { id: 'qso', path: 'quickscope-ops/play.html', name: 'QuickScope Ops', tag: 'Sniper waves', color: '#c6ff3d', emoji: '🎯',
+  { id: 'qso', path: 'quickscope-ops/', name: 'QuickScope Ops', tag: 'Sniper waves', color: '#c6ff3d', emoji: '🎯',
     files: [font('family=Russo+One&family=Rajdhani:wght@500;700&display=swap'), 'quickscope-ops/lib/three.min.js', 'quickscope-ops/lib/GLTFLoader.js',
       ...each('quickscope-ops/models/', '.json', 'intervention m40 m110 l115 svd wa2000 barrett scope bipod enemy_rifle'),
       ...each('quickscope-ops/audio/', '.mp3', 'shot_intervention shot_m40 shot_m110 shot_l115 shot_svd shot_wa2000 shot_barrett shot_intervention_sup shot_m40_sup shot_m110_sup shot_l115_sup shot_svd_sup shot_wa2000_sup shot_barrett_sup bolt casing charge reload_mag reload_heavy dry enemy_shot crack impact_body impact_dirt impact_metal')] },

@@ -5,14 +5,24 @@ import WebKit
 /// and all share one storage area for saves. A file that isn't on the phone yet is fetched once and kept.
 final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
   let onExit = EventDispatcher()
+  let onSaves = EventDispatcher()
+  let onRestored = EventDispatcher()
+  let onPad = EventDispatcher()
   var path = ""
   var script = ""
+  var startScript = ""
+  /// Button names and what they do in this game. Empty means the game has no controller support, so no fold mode either.
+  var controls: [[String]] = []
   var patches: [[String]] = []
 
   private var web: WKWebView?
   private let haptics = GameHaptics()
   private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
   private var sockets: [Int: URLSessionWebSocketTask] = [:]
+  private let pads = PadReader()
+  private var foldPad: FoldPad?
+  private var foldProbe: FoldProbe?
+  private var fold: CGRect?
 
   func start() {
     guard web == nil, !path.isEmpty else { return }
@@ -22,6 +32,9 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
     config.mediaTypesRequiringUserActionForPlayback = []
     config.userContentController.add(WeakHandler(self), name: "arcade")
     config.userContentController.addUserScript(WKUserScript(source: Self.shim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    if !startScript.isEmpty {
+      config.userContentController.addUserScript(WKUserScript(source: startScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
     if !script.isEmpty {
       config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
@@ -37,16 +50,59 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
     addSubview(view)
     web = view
     if let url = URL(string: "arcade://games/" + path) { view.load(URLRequest(url: url)) }
+    guard !controls.isEmpty else { return }
+    pads.onChange = { [weak self] state in self?.sendPad(state) }
+    pads.onConnect = { [weak self] on in
+      self?.onPad(["connected": on])
+      self?.setNeedsLayout()
+    }
+    pads.start()
+    let probe = FoldProbe { [weak self] rect in
+      guard let self, self.fold != rect else { return }
+      self.fold = rect
+      UIView.animate(withDuration: 0.25) { self.setNeedsLayout(); self.layoutIfNeeded() }
+    }
+    foldProbe = probe
+    probe.attach(to: self)
   }
 
+  /// Half folded on a table, the game takes the upright half and the controls take the flat half.
   override func layoutSubviews() {
     super.layoutSubviews()
-    web?.frame = bounds
+    foldProbe?.view.frame = bounds
+    guard let fold, fold.width > fold.height, fold.minY > 120, bounds.height - fold.maxY > 120, !pads.connected else {
+      web?.frame = bounds
+      if let pad = foldPad {
+        foldPad = nil
+        pad.releaseAll()
+        pad.removeFromSuperview()
+        sendPad(nil)
+      }
+      return
+    }
+    web?.frame = CGRect(x: 0, y: 0, width: bounds.width, height: fold.minY)
+    let pad = foldPad ?? {
+      let p = FoldPad(controls: controls)
+      p.onChange = { [weak self] state in self?.sendPad(state) }
+      addSubview(p)
+      foldPad = p
+      sendPad(PadState())
+      return p
+    }()
+    pad.frame = CGRect(x: 0, y: fold.maxY, width: bounds.width, height: bounds.height - fold.maxY)
+  }
+
+  private func sendPad(_ state: PadState?) {
+    var body: [String: Any] = ["connected": false]
+    if let state { body = ["connected": true, "axes": state.axes.map(Double.init), "buttons": state.buttons.map(Double.init)] }
+    web?.callAsyncJavaScript("window.__padState&&__padState(s)", arguments: ["s": body], in: nil, in: .page)
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     if window == nil {
+      pads.stop()
+      foldProbe?.detach()
       sockets.values.forEach { $0.cancel(with: .goingAway, reason: nil) }
       sockets.removeAll()
       web?.loadHTMLString("", baseURL: nil) // stops the game's sound and loop
@@ -81,11 +137,15 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
           status = response.statusCode
           type = response.value(forHTTPHeaderField: "Content-Type") ?? type
         } else {
+          if path == "__saves/" {
+            data = Data("<!doctype html><title>Saves</title>".utf8)
+          } else {
           if !ArcadeStore.shared.has(path) { _ = try await ArcadeStore.shared.download(path, refresh: false) }
           guard let saved = ArcadeStore.shared.read(path) else { throw URLError(.fileDoesNotExist) }
           data = saved
           if url.path.contains("fonts.googleapis.com") { type = "text/css; charset=utf-8" }
           data = self.adapt(data, path: place, type: type)
+          }
         }
         guard self.tasks[id] != nil, !Task.isCancelled else { return }
         let headers = ["Content-Type": type, "Content-Length": String(data.count), "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"]
@@ -148,6 +208,8 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
     case "vibrate": haptics.play((body["p"] as? [NSNumber])?.map(\.doubleValue) ?? [])
     case "hap": haptics.play(named: body["n"] as? String ?? "")
     case "exit": onExit([:])
+    case "saves": onSaves(["all": body["all"] as? Bool ?? false, "set": body["set"] as? [String: String] ?? [:], "gone": body["gone"] as? [String] ?? []])
+    case "restored": onRestored(["ok": body["ok"] as? [String] ?? []])
     case "share":
       guard let text = body["url"] as? String, let url = URL(string: text), url.scheme == "https", let host = window?.rootViewController else { return }
       var top = host
@@ -240,6 +302,17 @@ final class ArcadeView: ExpoView, WKURLSchemeHandler, WKScriptMessageHandler, WK
   (function(){
     var post=function(m){try{window.webkit.messageHandlers.arcade.postMessage(m)}catch(e){}};
     window.__arcade=post;
+    if(location.pathname!=='/__saves/')(function(){
+      var set={},gone={},timer=0,LS=null;try{LS=window.localStorage}catch(e){}if(!LS)return;
+      var flush=function(){clearTimeout(timer);timer=0;var g=Object.keys(gone);if(!g.length&&!Object.keys(set).length)return;post({t:'saves',set:set,gone:g});set={};gone={}};
+      var later=function(){if(!timer)timer=setTimeout(flush,700)};
+      var P=Storage.prototype,si=P.setItem,ri=P.removeItem,cl=P.clear;
+      P.setItem=function(k,v){si.call(this,k,v);if(this===LS){k=String(k);set[k]=String(v);delete gone[k];later()}};
+      P.removeItem=function(k){ri.call(this,k);if(this===LS){k=String(k);gone[k]=1;delete set[k];later()}};
+      P.clear=function(){if(this===LS)for(var i=0;i<LS.length;i++){gone[LS.key(i)]=1}cl.call(this);if(this===LS){set={};later()}};
+      document.addEventListener('visibilitychange',flush);window.addEventListener('pagehide',flush);
+      var all={};for(var i=0;i<LS.length;i++){var k=LS.key(i);all[k]=LS.getItem(k)}post({t:'saves',all:true,set:all,gone:[]});
+    })();
     window.__hap=function(n){post({t:'hap',n:n})};
     Navigator.prototype.vibrate=function(p){post({t:'vibrate',p:(Array.isArray(p)?p:[p]).slice(0,40).map(Number)});return true};
     window.__MQ_LIVE_URL=function(room){var n='racer';try{n=S.player||n}catch(e){}return 'arcade-live:room='+encodeURIComponent(room)+'&name='+encodeURIComponent(n)};

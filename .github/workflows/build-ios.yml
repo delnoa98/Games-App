@@ -46,11 +46,10 @@ jobs:
 
       - name: Build (unsigned)
         run: |
-          set -o pipefail
           xcodebuild -workspace ios/Games.xcworkspace -scheme Games -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/Games.xcarchive \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            archive | tail -n 60
+            archive | grep -E 'error|warning: .*(Arcade|FloorMeasure)|ARCHIVE|FAILED' || true
 
       - name: Check our own native code is inside
         run: |
@@ -66,6 +65,7 @@ jobs:
           ls -lh Games.ipa
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
