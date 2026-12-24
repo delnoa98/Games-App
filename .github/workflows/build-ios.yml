@@ -1,77 +1,9 @@
-# Builds Games for iPhone on GitHub's Macs (free) and attaches an unsigned Games.ipa to a GitHub Release.
-# iloader signs it with your free Apple ID and installs it on the iPhone.
-name: Build iPhone app
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [main]
-    paths-ignore: ['link/**', 'lab/**', '**.md']
-
-permissions:
-  contents: write
-
+name: probe
+on: { workflow_dispatch: {} }
 jobs:
-  ios:
-    runs-on: xcode-27
-    timeout-minutes: 60
+  look:
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-26, macos-27] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-
-      # iPhone Duo only gives an app its full inner screen when the app is built with Xcode 27.1 or newer.
-      - name: Pick Xcode 27.1+
-        run: |
-          ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v -i -E "beta|release_candidate" | sort -V | tail -1)
-          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
-          xcodebuild -version
-          xcodebuild -version | grep -Eq 'Xcode (27\.[1-9]|2[89])' || { echo "::error::iPhone Duo full-screen needs Xcode 27.1+"; exit 1; }
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install
-        run: npm ci
-
-      - name: Typecheck
-        run: npx tsc --noEmit
-
-      - name: Generate the iOS project
-        run: npx expo prebuild --platform ios --clean --no-install
-
-      - name: Install pods
-        run: cd ios && pod install
-
-      - name: Build (unsigned)
-        run: |
-          xcodebuild -workspace ios/Games.xcworkspace -scheme Games -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/Games.xcarchive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            archive | grep -E 'error|warning: .*(Arcade|FloorMeasure)|ARCHIVE|FAILED' || true
-
-      - name: Check our own native code is inside
-        run: |
-          grep -q "GameHaptics" ios/Pods/Pods.xcodeproj/project.pbxproj || { echo "::error::GameHaptics was not in the project"; exit 1; }
-          grep -rqa "GameHaptics" build/Games.xcarchive/Products/Applications/Games.app --exclude=main.jsbundle || { echo "::error::GameHaptics is missing from the app"; exit 1; }
-
-      - name: Package Games.ipa
-        run: |
-          mkdir -p Payload
-          cp -R build/Games.xcarchive/Products/Applications/Games.app Payload/
-          ls Payload/Games.app/PlugIns || true
-          zip -qry Games.ipa Payload
-          ls -lh Games.ipa
-
-      - name: Publish release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: Games build ${{ github.run_number }}
-          body: |
-            Download **Games.ipa** and install it with iloader (free Apple ID; reinstall every 7 days).
-            Commit: ${{ github.sha }}
-          files: Games.ipa
-          make_latest: true
+      - run: sw_vers; ls -d /Applications/Xcode*.app; xcodebuild -version
